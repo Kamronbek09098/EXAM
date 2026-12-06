@@ -1,0 +1,51 @@
+import { BaseEntity, Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { PartOfSpeech } from './part-of-speech.entity';
+import { Language } from './language.entity';
+
+export enum ThesaurusRelationType {
+  Synonym = 'synonym',
+  Antonym = 'antonym',
+  Hypernym = 'hypernym',
+  Hyponym = 'hyponym',
+  PartMeronym = 'partMeronym',
+  MemberMeronym = 'memberMeronym',
+  SubstanceMeronym = 'substanceMeronym',
+  PartHolonym = 'partHolonym',
+  MemberHolonym = 'memberHolonym',
+  SubstanceHolonym = 'substanceHolonym',
+  Troponym = 'troponym',
+  CauseOf = 'causeOf',
+  Entails = 'entails',
+  SeeAlso = 'seeAlso',
+}
+
+@Entity('relation_rules')
+@Index(['sourcePartOfSpeechId', 'targetPartOfSpeechId', 'relationType'], { unique: true })
+export class RelationRule extends BaseEntity {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  languageId: number;
+
+  @ManyToOne(() => Language, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'languageId' })
+  language: Language;
+
+  @Column()
+  sourcePartOfSpeechId: number;
+
+  @ManyToOne(() => PartOfSpeech, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'sourcePartOfSpeechId' })
+  sourcePartOfSpeech: PartOfSpeech;
+
+  @Column()
+  targetPartOfSpeechId: number;
+
+  @ManyToOne(() => PartOfSpeech, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'targetPartOfSpeechId' })
+  targetPartOfSpeech: PartOfSpeech;
+
+  @Column({ type: 'enum', enum: ThesaurusRelationType })
+  relationType: ThesaurusRelationType;
+}
