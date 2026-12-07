@@ -9,6 +9,8 @@ import { plainToInstance } from 'class-transformer';
 import { WordListDto } from './dtos/word.list.dto';
 import { WordFilterDto } from './dtos/word.filter.dto';
 import { WordListItem } from '../entities/word-list-item.entity';
+import { WordList } from '../entities/word-list.entity';
+import { WordListCategory } from '../entities/word-list-category.entity';
 import { Requires } from '../../../core/decorators/requires.decorator';
 import { ApiBearerAuth } from '@nestjs/swagger';
 
@@ -155,10 +157,19 @@ export class WordPublicController {
       throw new NotFoundException('Word with given id does not exist');
     }
 
-    const isUsed = await WordListItem.existsBy({ wordId: id });
-    if (isUsed) {
-      throw new BadRequestException('Word is being used');
+    const items = await WordListItem.find({ where: { wordId: id }, relations: { wordList: true } });
+    for (let item of items) {
+      let wordList = item.wordList;
+      wordList.wordCount = wordList.wordCount - 1;
+      await WordList.save(wordList);
+
+      let category = await WordListCategory.findOneBy({ id: wordList.categoryId });
+      if (category) {
+        category.wordCount = category.wordCount - 1;
+        await WordListCategory.save(category);
+      }
     }
+    await WordListItem.remove(items);
 
     let dictionary = word.dictionary;
     await Word.remove(word);

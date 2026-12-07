@@ -27,14 +27,22 @@ export class AuthenticationGuard implements CanActivate {
 
     const [bearer, token] = request.headers.authorization.split(' ');
     if (!bearer || bearer != 'Bearer' || !token) {
-      return false;
+      if (requiredPermissions.length === 0) {
+        return true;
+      } else {
+        return false;
+      }
     }
 
     try {
       request.user = this.jwt.verify(token, { secret: 'HechQandayParolYoq' });
       return true;
     } catch (e) {
-      return false;
+      if (requiredPermissions.length === 0) {
+        return true;
+      } else {
+        return false;
+      }
     }
   }
 }

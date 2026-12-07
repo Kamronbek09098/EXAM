@@ -13,7 +13,7 @@ import { MeaningProperty } from '../entities/meaning-property.entity';
 import { MeaningPropertyDto } from './dtos/meaning.property.dto';
 import { Property } from '../entities/property.entity';
 import { MeaningRelationDto } from './dtos/meaning.relation.dto';
-import { RelationRule, ThesaurusRelationType } from '../entities/relation-rule.entity';
+import { RelationRule, ReverseRelationType, ThesaurusRelationType } from '../entities/relation-rule.entity';
 import { MeaningRelation } from '../entities/meaning-relation.entity';
 import { PartOfSpeechPropertyCategory } from '../entities/part-of-speech-property-category.entity';
 import { Requires } from '../../../core/decorators/requires.decorator';
@@ -210,6 +210,15 @@ export class MeaningPublicController {
       relationType: payload.relationType,
     });
     await MeaningRelation.save(newRelation);
+
+    const reverseType = ReverseRelationType[payload.relationType];
+    if (reverseType) {
+      const reverseExists = await MeaningRelation.existsBy({ sourceMeaningId: target.id, targetMeaningId: id, relationType: reverseType });
+      if (!reverseExists) {
+        let reverseRelation = MeaningRelation.create({ sourceMeaningId: target.id, targetMeaningId: id, relationType: reverseType });
+        await MeaningRelation.save(reverseRelation);
+      }
+    }
   }
 
   @Delete('remove-relation/:id/:targetMeaningId/:relationType')
@@ -225,5 +234,13 @@ export class MeaningPublicController {
     }
 
     await MeaningRelation.remove(relation);
+
+    const reverseType = ReverseRelationType[relationType];
+    if (reverseType) {
+      let reverseRelation = await MeaningRelation.findOneBy({ sourceMeaningId: targetMeaningId, targetMeaningId: id, relationType: reverseType });
+      if (reverseRelation) {
+        await MeaningRelation.remove(reverseRelation);
+      }
+    }
   }
 }

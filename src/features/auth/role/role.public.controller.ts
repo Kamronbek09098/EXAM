@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Req } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { RoleCreateDto } from './dtos/role.create.dto';
@@ -119,7 +119,12 @@ export class RolePublicController {
 
   @Delete('remove-permission/:id/:permissionId')
   @Requires('role:remove-permission')
-  async removePermission(@Param('id', ParseIntPipe) id: number, @Param('permissionId', ParseIntPipe) permissionId: number) {
+  async removePermission(@Req() request: any, @Param('id', ParseIntPipe) id: number, @Param('permissionId', ParseIntPipe) permissionId: number) {
+    const hasThisRole = await UserRole.existsBy({ userId: request.user.id, roleId: id });
+    if (hasThisRole) {
+      throw new BadRequestException('You cannot change your own role');
+    }
+
     let rolePermission = await RolePermission.findOneBy({ roleId: id, permissionId: permissionId });
     if (!rolePermission) {
       throw new NotFoundException('Role does not have this permission');

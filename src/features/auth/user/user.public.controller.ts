@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { UserCreateDto } from './dtos/user.create.dto';
@@ -11,6 +11,7 @@ import { UserRole } from '../entities/user-role.entity';
 import { plainToInstance } from 'class-transformer';
 import { UserListDto } from './dtos/user.list.dto';
 import { UserRoleDto } from './dtos/user.role.dto';
+import { UserFilterDto } from './dtos/user.filter.dto';
 import { UserPermissionDto } from './dtos/user.permission.dto';
 import { Permission } from '../entities/permission.entity';
 import { UserPermission } from '../entities/user-permission.entity';
@@ -68,6 +69,10 @@ export class UserPublicController {
       throw new ConflictException('User with given username already exists');
     }
 
+    if (new Date(payload.birthDate) > new Date()) {
+      throw new BadRequestException('Birth date cannot be in the future');
+    }
+
     let newUser: User = User.create(payload as User);
     newUser.password = await bcrypt.hash(payload.password, 10);
     await User.save(newUser);
@@ -76,9 +81,36 @@ export class UserPublicController {
 
   @Get('get-all')
   @Requires('user:get-all')
-  async getAll() {
-    const users = await User.find();
-    return plainToInstance(UserListDto, users, { excludeExtraneousValues: true });
+  async getAll(@Query() filter: UserFilterDto) {
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 50;
+
+    const [users, total] = await User.findAndCount({
+      order: { id: 'ASC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    const totalPages = Math.ceil(total / limit);
+
+    let previousPage: number | null = null;
+    if (page > 1) {
+      previousPage = page - 1;
+    }
+
+    let nextPage: number | null = null;
+    if (page < totalPages) {
+      nextPage = page + 1;
+    }
+
+    return {
+      totalCount: total,
+      totalPages: totalPages,
+      previousPage: previousPage,
+      currentPage: page,
+      nextPage: nextPage,
+      data: plainToInstance(UserListDto, users, { excludeExtraneousValues: true }),
+    };
   }
 
   @Get('get/:id')
@@ -107,6 +139,10 @@ export class UserPublicController {
       throw new NotFoundException('User with given id does not exist');
     }
 
+    if (payload.birthDate && new Date(payload.birthDate) > new Date()) {
+      throw new BadRequestException('Birth date cannot be in the future');
+    }
+
     user.username = payload.username ?? user.username;
     user.firstName = payload.firstName ?? user.firstName;
     user.lastName = payload.lastName ?? user.lastName;
@@ -131,7 +167,11 @@ export class UserPublicController {
 
   @Delete('delete/:id')
   @Requires('user:delete')
-  async delete(@Param('id', ParseIntPipe) id: number) {
+  async delete(@Req() request: any, @Param('id', ParseIntPipe) id: number) {
+    if (id === request.user.id) {
+      throw new BadRequestException('You cannot delete yourself');
+    }
+
     let user = await User.findOneBy({ id: id });
     if (!user) {
       throw new NotFoundException('User with given id does not exist');
@@ -166,7 +206,11 @@ export class UserPublicController {
 
   @Delete('remove-role/:id/:roleId')
   @Requires('user:remove-role')
-  async removeRole(@Param('id', ParseIntPipe) id: number, @Param('roleId', ParseIntPipe) roleId: number) {
+  async removeRole(@Req() request: any, @Param('id', ParseIntPipe) id: number, @Param('roleId', ParseIntPipe) roleId: number) {
+    if (id === request.user.id) {
+      throw new BadRequestException('You cannot change your own roles');
+    }
+
     let userRole = await UserRole.findOneBy({ userId: id, roleId: roleId });
     if (!userRole) {
       throw new NotFoundException('User does not have this role');
@@ -178,7 +222,11 @@ export class UserPublicController {
 
   @Post('set-permission/:id')
   @Requires('user:set-permission')
-  async setPermission(@Param('id', ParseIntPipe) id: number, @Body() payload: UserPermissionDto) {
+  async setPermission(@Req() request: any, @Param('id', ParseIntPipe) id: number, @Body() payload: UserPermissionDto) {
+    if (id === request.user.id) {
+      throw new BadRequestException('You cannot change your own permissions');
+    }
+
     const user = await User.findOneBy({ id: id });
     if (!user) {
       throw new NotFoundException('User with given id does not exist');
@@ -201,7 +249,11 @@ export class UserPublicController {
 
   @Delete('remove-permission/:id/:permissionId')
   @Requires('user:remove-permission')
-  async removePermission(@Param('id', ParseIntPipe) id: number, @Param('permissionId', ParseIntPipe) permissionId: number) {
+  async removePermission(@Req() request: any, @Param('id', ParseIntPipe) id: number, @Param('permissionId', ParseIntPipe) permissionId: number) {
+    if (id === request.user.id) {
+      throw new BadRequestException('You cannot change your own permissions');
+    }
+
     let userPermission = await UserPermission.findOneBy({ userId: id, permissionId: permissionId });
     if (!userPermission) {
       throw new NotFoundException('User does not have this permission');
